@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 飯店餐廳菜單工程分析與產品獲利優化系統</title>
+<meta name="claude:search" content="飯店餐廳菜單工程分析儀表板。可新增、編輯菜品，自動分為明星、金牛、謎題、瘦狗四象限，以圖表呈現銷量與毛利，並提供五項 AI 獲利優化建議與優化前後利潤模擬。深藍、米白、金棕商務風格，類似 Menu Engineering 試算工具。">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--tx:#14213d;--mut:#6b6a66;--bd:#e2d8c3;--hd:#14213d;--gold:#b8893c;--red:#c0392b;--blue:#2f6db5;--gray:#8a8f98;--inp:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1630;--card:#13244a;--tx:#f3ecdc;--mut:#a9b3c9;--bd:#27406e;--hd:#0a1226;--gold:#d4a65a;--red:#ef6b5b;--blue:#6fa8e8;--gray:#9aa3b2;--inp:#0e1c3b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1630;--card:#13244a;--tx:#f3ecdc;--mut:#a9b3c9;--bd:#27406e;--hd:#0a1226;--gold:#d4a65a;--red:#ef6b5b;--blue:#6fa8e8;--gray:#9aa3b2;--inp:#0e1c3b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--tx);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;margin:0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.hd{background:var(--hd);color:#f3ecdc;border-bottom:3px solid var(--gold)}
+.mut{color:var(--mut)}.gold{color:var(--gold)}
+h2{font-weight:700;font-size:1.05rem;border-left:4px solid var(--gold);padding-left:8px;margin:0 0 10px}
+input,select{background:var(--inp);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 8px;width:100%;min-width:0}
+.btn{background:var(--gold);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+.btn2{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.btn:active{opacity:.8}
+.bdg{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.75rem;color:#fff;white-space:nowrap}
+.q-Star{background:var(--gold)}.q-Plowhorse{background:var(--red)}.q-Puzzle{background:var(--blue)}.q-Dog{background:var(--gray)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:6px 5px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td input{width:76px;text-align:right}
+.ov{overflow-x:auto}
+.chip{border:1px solid var(--bd);border-radius:99px;padding:4px 11px;font-size:.82rem;cursor:pointer;background:var(--card);color:var(--tx)}
+.chip.on{background:var(--hd);color:#f3ecdc;border-color:var(--gold)}
+.pos{color:#1f9d55}.neg{color:var(--red)}
+.bar{height:14px;border-radius:7px}
+input[type=range]{accent-color:var(--gold);padding:0;border:0;background:transparent;margin:2px 0 8px}
+</style>
+</head>
+<body>
+<header class="hd px-4 py-4">
+  <div class="max-w-6xl mx-auto">
+    <div class="text-xs" style="color:var(--gold)">AI MENU ENGINEERING &amp; PROFIT OPTIMIZER</div>
+    <h1 class="text-lg md:text-2xl font-bold">AI 飯店餐廳菜單工程分析與產品獲利優化系統</h1>
+    <p class="text-xs md:text-sm opacity-80">熱門不等於賺錢：找出「高銷量低毛利」的金牛菜品，讓每一份銷量都創造更多利潤</p>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto p-3 md:p-5 space-y-4">
+  <section id="kpi" class="grid grid-cols-2 md:grid-cols-4 gap-3"></section>
+
+  <section class="grid md:grid-cols-2 gap-3">
+    <div class="card">
+      <div class="flex justify-between items-center mb-2 gap-2">
+        <h2 style="margin:0">圖表一：菜單工程四象限</h2>
+        <select id="ymode" style="width:auto"><option value="um">Y：單位毛利</option><option value="gm">Y：毛利率</option></select>
+      </div>
+      <div style="height:320px"><canvas id="c1"></canvas></div>
+      <p class="text-xs mut mt-2">虛線為門檻：銷量＝平均銷量×70%，毛利＝加權平均單位毛利。右下角紅點為預警的金牛菜品。</p>
+    </div>
+    <div class="card">
+      <h2>圖表二：銷售量 vs. 總貢獻毛利</h2>
+      <div style="height:320px"><canvas id="c2"></canvas></div>
+      <p class="text-xs mut mt-2">金牛菜品常出現「銷量長條很高、毛利長條不成比例」，即賣最好不等於賺最多。</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>菜單資料管理（即時新增／編輯）</h2>
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+      <input id="f-name" placeholder="菜品名稱" class="md:col-span-2">
+      <select id="f-cat"><option>西餐</option><option>中餐</option><option>甜點</option><option>飲品</option></select>
+      <input id="f-price" type="number" min="1" placeholder="售價 NT$">
+      <input id="f-cost" type="number" min="0" placeholder="成本 NT$">
+      <input id="f-qty" type="number" min="0" placeholder="月銷份數">
+    </div>
+    <button class="btn mb-3" id="add">＋ 新增菜品</button>
+    <div class="ov"><table id="tbl"></table></div>
+    <p class="text-xs mut mt-2">直接修改表格中的售價、成本、月銷量即可，圖表與 AI 建議立即更新。</p>
+  </section>
+
+  <section class="card">
+    <h2>AI 產品獲利優化五大決策模組</h2>
+    <div id="chips" class="flex flex-wrap gap-2 mb-3"></div>
+    <div id="ai"></div>
+  </section>
+
+  <section class="card">
+    <h2>What-If 獲利模擬滑桿（金牛菜品）</h2>
+    <div id="wi" class="grid md:grid-cols-2 gap-3"></div>
+    <p class="text-xs mut mt-2">拖曳滑桿即時試算；銷量依價格彈性 0.8 估算（漲價 1% → 銷量約降 0.8%）。</p>
+  </section>
+
+  <section class="card">
+    <h2>優化模擬試算器</h2>
+    <div class="flex flex-wrap gap-2 mb-3">
+      <button class="btn" id="applyAll">⚡ 一鍵套用 AI 優化方案</button>
+      <button class="btn btn2" id="reset">還原</button>
+    </div>
+    <div id="cmp"></div>
+  </section>
+  <p class="text-xs mut text-center pb-4">模擬採用假設彈性（金牛 0.8、其他 1.0）與估算參數，實際成效請搭配小範圍測試驗證。</p>
+</main>
+
+<script>
+const QN={Star:'明星 Star',Plowhorse:'金牛 Plowhorse',Puzzle:'謎題 Puzzle',Dog:'瘦狗 Dog'};
+const QC={Star:'--gold',Plowhorse:'--red',Puzzle:'--blue',Dog:'--gray'};
+let items=[
+{id:1,name:'奶油蛤蜊義大利麵',cat:'西餐',price:480,cost:300,qty:320},
+{id:2,name:'經典北京烤鴨（半隻）',cat:'中餐',price:980,cost:690,qty:210},
+{id:3,name:'松露鮮蝦燉飯',cat:'西餐',price:680,cost:250,qty:260},
+{id:4,name:'港式蒸石斑魚',cat:'中餐',price:1180,cost:480,qty:150},
+{id:5,name:'煎鵝肝佐無花果',cat:'西餐',price:780,cost:280,qty:60},
+{id:6,name:'佛跳牆',cat:'中餐',price:1680,cost:720,qty:40},
+{id:7,name:'凱薩沙拉',cat:'西餐',price:380,cost:290,qty:55},
+{id:8,name:'XO 醬干貝炒米粉',cat:'中餐',price:420,cost:330,qty:45}];
+items.forEach(i=>i.on=false);
+let nid=9,sel=1,c1,c2,c3;
+const $=s=>document.querySelector(s);
+const fmt=n=>(n<0?'-':'')+'NT$'+Math.abs(Math.round(n)).toLocaleString();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function ctx(){const tq=items.reduce((a,i)=>a+i.qty,0)||1,tp=items.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0);
+ return{thrQ:tq/items.length*0.7,avgum:tp/tq}}
+function quad(i,c){const hq=i.qty>=c.thrQ,hm=(i.price-i.cost)>=c.avgum;return hq?(hm?'Star':'Plowhorse'):(hm?'Puzzle':'Dog')}
+function plan(i,c){
+ const q=quad(i,c),um=i.price-i.cost,base=um*i.qty;let p=0,e=1,cm=1,qm=1,price,extra=0,qty;
+ if(q=='Star'){p=.05;cm=.96}
+ else if(q=='Plowhorse'){p=.10;e=.8;cm=.92*.96}
+ else if(q=='Puzzle'){cm=.96;qm=1.25}
+ else{p=.08;cm=.95;qm=.5;extra=.4*i.qty*c.avgum}
+ price=i.price*(1+p);qty=q=='Dog'?i.qty*qm:i.qty*(1-e*p)*qm;
+ const cost=i.cost*cm,profit=(price-cost)*qty+extra;
+ return{q,price,cost,qty,extra,profit,gain:profit-base}}
+function eff(i,c){const q=quad(i,c);if(!i.on)return{...i,q,um:i.price-i.cost,tot:(i.price-i.cost)*i.qty};
+ const p=plan(i,c);return{...i,price:p.price,cost:p.cost,qty:p.qty,q,um:p.price-p.cost,tot:p.profit}}
+function modules(i,c){
+ const q=quad(i,c),um=i.price-i.cost,tot=um*i.qty,gm=um/i.price,N=n=>Math.round(n);
+ const share=tot/items.reduce((a,x)=>a+(x.price-x.cost)*x.qty,0);
+ const pp=q=='Plowhorse'?.10:q=='Dog'?.08:.05,ee=q=='Plowhorse'?.8:1,np=i.price*(1+pp),nq=i.qty*(1-ee*pp);
+ const g2=(np-i.cost)*nq-tot;
+ const cr=q=='Plowhorse'?.08:.05,g3=i.cost*cr*i.qty;
+ const g4=(i.cost*.04+.15*8)*i.qty;
+ const hrs=i.qty*.5*12/60;
+ const g5=q=='Dog'?(.5*i.qty*um+.4*i.qty*c.avgum)-tot:0;
+ return[
+ {t:'① 銷售量與利潤分析',g:0,x:`定位：<b>${QN[q]}</b>。月銷 ${i.qty} 份，單位毛利 ${fmt(um)}，毛利率 ${(gm*100).toFixed(1)}%，貢獻全菜單 ${(share*100).toFixed(1)}% 毛利（占銷量 ${(i.qty/items.reduce((a,x)=>a+x.qty,0)*100).toFixed(1)}%）。${q=='Plowhorse'?'<b class="neg">預警：</b>銷量高但單份賺太少，是最值得優先優化的對象。':q=='Puzzle'?'利潤高但曝光不足，重點在提升能見度。':q=='Star'?'核心獲利來源，維持品質並小幅調價。':'銷量與毛利皆低，占用產能。'}`},
+ {t:'② 調整售價',g:g2,x:`建議售價 ${fmt(np)}（${pp>0?'+':''}${(pp*100).toFixed(0)}%），以彈性 ${ee} 估計銷量降至 ${N(nq)} 份。${q=='Plowhorse'?'亦可推出「主餐＋沙拉／飲品」套餐加價購（+NT$80~120），降低單品漲價的抗拒。':'搭配菜單版面強調價值感，避免出現價格錨點落差。'}`},
+ {t:'③ 降低成本',g:g3,x:`目標成本下降 ${(cr*100).toFixed(0)}%（${fmt(i.cost)} → ${fmt(i.cost*(1-cr))}）：將高價進口配菜改為在地替代、修整標準化減少邊角料損耗、與供應商集中採購並簽季度議價，每日備料量依預估銷量備貨降低報廢。`},
+ {t:'④ 改良配方',g:g4,x:`主食材（${i.cat=='中餐'?'肉類／海鮮':'肉類／義麵主料'}）微調減量約 4%，並增加高毛利特色醬汁與時蔬擺盤，維持視覺份量；醬汁加購（+NT$8，預估 15% 客人選擇）。成本約降 ${fmt(i.cost*.04)}／份。`},
+ {t:'⑤ 評估取消低效益菜品',g:g5,x:q=='Dog'?`建議：<b>轉為季節限定</b>（銷量減半、售價 +8%），若連續兩季毛利率仍低於 ${(gm*100+5).toFixed(0)}% 則下架。可釋放約 ${hrs.toFixed(0)} 小時／月廚房產能與冷藏空間，並把約 40% 需求導向平均毛利菜品。`:`不適用：此菜品屬「${QN[q]}」，具保留價值，請優先採用模組②～④。`}]}
+
+function kpi(){const c=ctx(),E=items.map(i=>eff(i,c)),rev=E.reduce((a,i)=>a+i.price*i.qty,0),tp=E.reduce((a,i)=>a+i.tot,0);
+ const warn=items.filter(i=>quad(i,c)=='Plowhorse').length,gain=items.reduce((a,i)=>a+plan(i,c).gain,0);
+ const K=[['總營收',fmt(rev),''],['平均毛利率',(rev?tp/rev*100:0).toFixed(1)+'%',''],['高銷量低毛利預警',warn+' 道','neg'],['預估優化後月增淨利','+'+fmt(gain),'pos']];
+ $('#kpi').innerHTML=K.map(k=>`<div class="card"><div class="text-xs mut">${k[0]}</div><div class="text-xl md:text-2xl font-bold ${k[2]}">${k[1]}</div></div>`).join('')}
+
+function table(){const c=ctx();
+ $('#tbl').innerHTML=`<tr><th>菜品</th><th>分類</th><th>售價</th><th>成本</th><th>月銷</th><th>單位毛利</th><th>毛利率</th><th>總貢獻</th><th>象限</th><th></th></tr>`+
+ items.map(i=>{const um=i.price-i.cost,q=quad(i,c);return`<tr><td>${esc(i.name)}</td><td>${i.cat}</td>
+ <td><input type="number" data-id="${i.id}" data-f="price" value="${i.price}"></td>
+ <td><input type="number" data-id="${i.id}" data-f="cost" value="${i.cost}"></td>
+ <td><input type="number" data-id="${i.id}" data-f="qty" value="${i.qty}"></td>
+ <td>${fmt(um)}</td><td>${(um/i.price*100).toFixed(1)}%</td><td>${fmt(um*i.qty)}</td>
+ <td><span class="bdg q-${q}">${QN[q]}</span></td><td><button data-del="${i.id}" class="mut">✕</button></td></tr>`}).join('')}
+
+function charts(){const c=ctx(),E=items.map(i=>eff(i,c)),tx=css('--tx'),gr=css('--bd'),mode=$('#ymode').value;
+ const yv=i=>mode=='um'?i.um:i.um/i.price*100;
+ const tp=E.reduce((a,i)=>a+i.tot,0),rv=E.reduce((a,i)=>a+i.price*i.qty,0),thrY=mode=='um'?c.avgum:(rv?tp/rv*100:0);
+ const ds=Object.keys(QN).map(q=>({label:QN[q],backgroundColor:css(QC[q]),borderColor:css(QC[q]),pointRadius:q=='Plowhorse'?10:7,
+  data:E.filter(i=>i.q==q).map(i=>({x:i.qty,y:yv(i),n:i.name}))}));
+ const plug={id:'g',afterDatasetsDraw(ch){const{ctx:x,chartArea:a,scales:s}=ch;x.save();x.strokeStyle=css('--gold');x.setLineDash([5,4]);
+  const vx=s.x.getPixelForValue(c.thrQ),hy=s.y.getPixelForValue(thrY);
+  if(vx>a.left&&vx<a.right){x.beginPath();x.moveTo(vx,a.top);x.lineTo(vx,a.bottom);x.stroke()}
+  if(hy>a.top&&hy<a.bottom){x.beginPath();x.moveTo(a.left,hy);x.lineTo(a.right,hy);x.stroke()}
+  x.setLineDash([]);x.fillStyle=tx;x.font='11px sans-serif';
+  const pts=[];ch.data.datasets.forEach((d,k)=>ch.getDatasetMeta(k).data.forEach((p,j)=>pts.push({p,n:d.data[j].n})));
+  pts.sort((u,v)=>u.p.x-v.p.x||u.p.y-v.p.y);const used=[];
+  const hit=(r,q)=>r.l<q.r&&r.r>q.l&&r.t<q.b&&r.b>q.t;
+  pts.forEach(({p,n})=>{const w=x.measureText(n).width,
+   cand=[[10,-9,'left'],[10,18,'left'],[-10,-9,'right'],[-10,18,'right'],[0,-18,'center'],[0,26,'center']];let pick=null;
+   for(const[dx,dy,al]of cand){const l=al=='left'?p.x+dx:al=='right'?p.x+dx-w:p.x-w/2,r={l:l-2,r:l+w+2,t:p.y+dy-11,b:p.y+dy+3};
+    if(r.l<2||r.r>ch.width-2||r.t<2||r.b>ch.height-2)continue;if(used.some(u=>hit(r,u)))continue;pick={dx,dy,al,r};break}
+   if(!pick){const[dx,dy,al]=cand[0];pick={dx,dy,al,r:{l:p.x,r:p.x+w,t:p.y-20,b:p.y}}}
+   used.push(pick.r);x.textAlign=pick.al;x.fillText(n,p.x+pick.dx,p.y+pick.dy)});x.restore()}};
+ c1&&c1.destroy();c2&&c2.destroy();
+ c1=new Chart($('#c1'),{type:'scatter',data:{datasets:ds},plugins:[plug],options:{maintainAspectRatio:false,layout:{padding:{right:28,top:12}},
+  plugins:{legend:{labels:{color:tx}},tooltip:{callbacks:{label:t=>`${t.raw.n}：銷量 ${Math.round(t.raw.x)}，${mode=='um'?fmt(t.raw.y):t.raw.y.toFixed(1)+'%'}`}}},
+  scales:{x:{title:{display:true,text:'月銷售份數',color:tx},ticks:{color:tx},grid:{color:gr}},y:{title:{display:true,text:mode=='um'?'單位毛利 NT$':'毛利率 %',color:tx},ticks:{color:tx},grid:{color:gr}}}}});
+ c2=new Chart($('#c2'),{type:'bar',data:{labels:E.map(i=>i.name.length>7?i.name.slice(0,7)+'…':i.name),datasets:[
+  {label:'月銷售份數',data:E.map(i=>Math.round(i.qty)),backgroundColor:css('--blue'),yAxisID:'y'},
+  {label:'總貢獻毛利 NT$',data:E.map(i=>Math.round(i.tot)),backgroundColor:css('--gold'),yAxisID:'y1'}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{labels:{color:tx}}},scales:{
+  x:{ticks:{color:tx,maxRotation:60},grid:{display:false}},
+  y:{position:'left',title:{display:true,text:'份數',color:tx},ticks:{color:tx},grid:{color:gr}},
+  y1:{position:'right',title:{display:true,text:'毛利 NT$',color:tx},ticks:{color:tx},grid:{display:false}}}}})}
+
+function ai(){const c=ctx();if(!items.find(i=>i.id==sel))sel=items[0]&&items[0].id;
+ $('#chips').innerHTML=items.map(i=>`<span class="chip ${i.id==sel?'on':''}" data-sel="${i.id}">${esc(i.name)}${quad(i,c)=='Plowhorse'?' ⚠':''}</span>`).join('');
+ const i=items.find(x=>x.id==sel);if(!i){$('#ai').innerHTML='';return}
+ const m=modules(i,c),p=plan(i,c);
+ $('#ai').innerHTML=`<div class="flex flex-wrap items-center gap-2 mb-3"><span class="bdg q-${p.q}">${QN[p.q]}</span>
+ <span class="text-sm">綜合建議方案預估月增毛利 <b class="${p.gain>=0?'pos':'neg'}">${p.gain>=0?'+':''}${fmt(p.gain)}</b></span>
+ <button class="btn" data-one="${i.id}">${i.on?'已套用・取消':'套用此菜品方案'}</button></div>
+ <div class="grid md:grid-cols-2 gap-3">`+m.map((k,n)=>`<div class="card" style="${n==4?'grid-column:1/-1':''}"><div class="font-bold gold mb-1">${k.t}</div><div class="text-sm leading-relaxed">${k.x}</div>
+ ${n?`<div class="text-sm mt-2 mut">單項預估毛利變化：<b class="${k.g>=0?'pos':'neg'}">${k.g>=0?'+':''}${fmt(k.g)}／月</b></div>`:''}</div>`).join('')+'</div>'}
+
+function cmp(){const c=ctx(),any=items.some(i=>i.on);
+ if(!any){c3&&c3.destroy();c3=null;$('#cmp').innerHTML='<p class="text-sm mut">尚未套用方案。點擊上方按鈕，或在 AI 模組中針對單一菜品套用，即可比較優化前後總利潤。</p>';return}
+ const b=items.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0),brv=items.reduce((a,i)=>a+i.price*i.qty,0);
+ const E=items.map(i=>eff(i,c)),a=E.reduce((s,i)=>s+i.tot,0),arv=E.reduce((s,i)=>s+i.price*i.qty,0),mx=Math.max(a,b);
+ const row=(l,v,col)=>`<div class="mb-2"><div class="flex justify-between text-sm"><span>${l}</span><b>${fmt(v)}</b></div><div class="bar" style="width:${v/mx*100}%;background:${col}"></div></div>`;
+ $('#cmp').innerHTML=`<div class="grid md:grid-cols-2 gap-4"><div>${row('優化前總毛利',b,'var(--gray)')}${row('優化後總毛利',a,'var(--gold)')}</div>
+ <div class="text-sm space-y-1"><div>月增毛利：<b class="${a-b>=0?'pos':'neg'}">${a-b>=0?'+':''}${fmt(a-b)}（${(b?(a-b)/b*100:0).toFixed(1)}%）</b></div>
+ <div>毛利率：${(brv?b/brv*100:0).toFixed(1)}% → <b>${(arv?a/arv*100:0).toFixed(1)}%</b></div>
+ <div>營收：${fmt(brv)} → ${fmt(arv)}</div><div>年化增益：<b class="pos">${fmt((a-b)*12)}</b></div>
+ <div class="mut">已套用 ${items.filter(i=>i.on).length} / ${items.length} 道菜品</div></div></div><div class="mt-4" style="height:270px"><canvas id="c3"></canvas></div>`;
+ c3&&c3.destroy();const t3=css('--tx'),pct=b?(a-b)/b*100:0;
+ c3=new Chart($('#c3'),{type:'bar',data:{labels:['目前月總毛利','優化後預估月總毛利'],datasets:[{data:[Math.round(b),Math.round(a)],backgroundColor:[css('--gray'),css('--gold')],borderRadius:8,maxBarThickness:90}]},
+  plugins:[{id:'vl',afterDatasetsDraw(ch){const x=ch.ctx;x.save();x.fillStyle=t3;x.font='bold 13px sans-serif';x.textAlign='center';
+   ch.getDatasetMeta(0).data.forEach((bar,k)=>x.fillText(fmt(ch.data.datasets[0].data[k]),bar.x,bar.y-8));x.restore()}}],
+  options:{maintainAspectRatio:false,layout:{padding:{top:26}},plugins:{legend:{display:false},title:{display:true,text:'月總毛利成長 '+(pct>=0?'+':'')+pct.toFixed(1)+'%（'+(a-b>=0?'+':'')+fmt(a-b)+'）',color:t3,font:{size:14}}},
+  scales:{x:{ticks:{color:t3},grid:{display:false}},y:{beginAtZero:true,ticks:{color:t3,callback:v=>'NT$'+(v/1000)+'k'},grid:{color:css('--bd')}}}}})}
+
+const wi={};
+function wiCalc(i){const s=wi[i.id]||{p:0,c:0},np=i.price*(1+s.p/100),nc=i.cost*(1-s.c/100),nq=i.qty*(1-.8*s.p/100);
+ return{s,np,nc,nq,gm:(np-nc)/np,gain:(np-nc)*nq-(i.price-i.cost)*i.qty}}
+function wiOut(i){const r=wiCalc(i);return`<div class="text-sm space-y-1 mt-2"><div>售價 <b>${r.s.p>=0?'+':''}${r.s.p}%</b> → ${fmt(r.np)}　成本降低 <b>${r.s.c}%</b> → ${fmt(r.nc)}</div>
+<div>預估銷量 ${Math.round(r.nq)} 份　新毛利率 <b>${(r.gm*100).toFixed(1)}%</b>（原 ${((i.price-i.cost)/i.price*100).toFixed(1)}%）</div>
+<div>每月淨利變化 <b class="${r.gain>=0?'pos':'neg'}">${r.gain>=0?'+':''}${fmt(r.gain)}</b></div></div>`}
+function whatif(){const c=ctx(),L=items.filter(i=>quad(i,c)=='Plowhorse');
+ $('#wi').innerHTML=L.length?L.map(i=>{const s=wi[i.id]||{p:0,c:0};return`<div class="card"><div class="font-bold mb-1">${esc(i.name)} <span class="bdg q-Plowhorse">金牛</span></div>
+<label class="text-xs mut">售價調整幅度（-10% ~ +30%）</label><input type="range" min="-10" max="30" step="1" value="${s.p}" data-wi="${i.id}" data-k="p">
+<label class="text-xs mut">成本降低幅度（0% ~ 25%）</label><input type="range" min="0" max="25" step="1" value="${s.c}" data-wi="${i.id}" data-k="c">
+<div id="wo-${i.id}">${wiOut(i)}</div></div>`}).join(''):'<p class="text-sm mut">目前沒有金牛菜品。</p>'}
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset.wi)return;const i=items.find(x=>x.id==t.dataset.wi);
+ (wi[i.id]=wi[i.id]||{p:0,c:0})[t.dataset.k]=+t.value;$('#wo-'+i.id).innerHTML=wiOut(i)});
+function render(){kpi();table();charts();ai();cmp();whatif()}
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.dataset.sel){sel=+t.dataset.sel;ai()}
+ if(t.dataset.one){const i=items.find(x=>x.id==t.dataset.one);i.on=!i.on;render()}
+ if(t.dataset.del){items=items.filter(x=>x.id!=t.dataset.del);render()}});
+$('#tbl').addEventListener('change',e=>{const t=e.target;if(!t.dataset.f)return;const i=items.find(x=>x.id==t.dataset.id);
+ i[t.dataset.f]=Math.max(0,+t.value||0);if(i.price<1)i.price=1;i.on=false;render()});
+$('#add').onclick=()=>{const n=$('#f-name').value.trim(),p=+$('#f-price').value,co=+$('#f-cost').value,q=+$('#f-qty').value;
+ if(!n||!p||co<0||q<0||$('#f-cost').value===''||$('#f-qty').value===''){alert&&0;$('#f-name').placeholder='請填寫完整欄位';return}
+ items.push({id:nid++,name:n,cat:$('#f-cat').value,price:p,cost:co,qty:q,on:false});sel=nid-1;
+ ['name','price','cost','qty'].forEach(k=>$('#f-'+k).value='');render()};
+$('#applyAll').onclick=()=>{items.forEach(i=>i.on=true);render()};
+$('#reset').onclick=()=>{items.forEach(i=>i.on=false);render()};
+$('#ymode').onchange=charts;
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',charts);
+render();
+</script>
+</body>
+</html>
